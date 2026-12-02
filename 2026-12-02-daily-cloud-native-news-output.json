@@ -1,0 +1,125 @@
+{
+  "posts": [
+    {
+      "category": "cloud-native",
+      "filename": "2026-12-02-cloud-native-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "云原生技术动态：AI代理沙箱标准、EKS工作负载身份与KubeRay入沙箱",
+        "date": "2026-12-02",
+        "author": "云原生观察",
+        "source": "https://www.cncf.io/blog/2026/12/01/building-secure-ai-agent-infrastructure-with-openshell/",
+        "categories": [
+          "cloud-native"
+        ],
+        "tags": [
+          "ai-agents",
+          "kubernetes",
+          "eks",
+          "cncf",
+          "security"
+        ]
+      },
+      "content": "# 云原生技术动态：AI代理沙箱标准、EKS工作负载身份与KubeRay入沙箱\n\n12月1日前后的云原生新闻集中在同一个命题：当AI代理成为集群里的常规工作负载，平台必须同时提供隔离运行时、可验证身份和分布式算力编排。CNCF的OpenShell把安全控制下沉到基础设施层，AWS为每个工作负载发放SPIFFE身份，KubeRay则把Ray集群纳入CNCF沙箱治理。\n\n## 主要新闻\n\n### CNCF介绍OpenShell：把AI代理安全控制放进基础设施\n\nCNCF博客12月1日刊发NVIDIA工程师Alex Sandu的文章，介绍CNCF沙箱项目OpenShell的架构。该项目的原则是安全控制应属于代理运行的基础设施，而不是依赖代理自我约束。代理运行在不可信的隔离沙箱中，与可信的Supervisor通过受控通道通信；Supervisor执行内核级系统调用限制、按策略检查网络请求、代理凭证并转发被允许的流量，代理本身看不到凭证。Gateway作为控制面负责沙箱生命周期。OpenShell使用OCSF格式输出结构化安全事件，并通过Policy Prover用形式化方法验证策略变更不会超出操作者设定的权限上限。扩展点包括基础设施驱动、Gateway拦截器和Supervisor中间件，已有Canonical LXD、Bedrock Data、1Password和Monad等集成。\n\n**Source:** [Building secure AI agent infrastructure with OpenShell](https://www.cncf.io/blog/2026/12/01/building-secure-ai-agent-infrastructure-with-openshell/)\n\n### Amazon EKS推出代理与工作负载身份预览\n\nAWS于12月1日宣布，Amazon EKS Pod Identity开始支持面向代理和工作负载的身份功能，目前为预览。每个代理或工作负载可获得独立、可验证的身份，并遵循SPIFFE标准；身份不随所使用IAM角色变化而改变，因此可以针对具体工作负载授权并按单一身份审计其行为。AWS仅在EKS验证请求Pod后才签发身份，工作负载获得自动续期的短期JWT和X.509证书，可用于AWS访问控制、工作负载间双向认证以及调用自有或第三方API而无需存储密钥。该功能在除中东（巴林）和中东（阿联酋）外的所有商业区域免费提供。\n\n**Source:** [Amazon EKS announces support for agent and workload identity (Preview)](https://aws.amazon.com/about-aws/whats-new/2026/12/eks-supports-iam-for-agents-preview/)\n\n### CNCF接纳KubeRay为沙箱项目\n\nTechGig 12月1日报道，CNCF已接纳KubeRay为沙箱项目，将这一管理Ray集群的Kubernetes Operator纳入基金会治理。KubeRay以Pod方式运行Ray节点，通过RayCluster自定义资源管理生命周期与自动扩缩，RayJob处理批处理任务，RayService管理带Ray Serve部署的在线推理并支持零停机升级。项目可与Kueue、Volcano等调度工具集成，支持分布式训练所需的gang scheduling；Ray暴露Prometheus格式指标，Fluent Bit可收集日志。安全方面支持Ray集群通信的双向TLS和Kubernetes网络策略，自动mTLS在KubeRay 1.7中仍为需显式开启的alpha特性。维护者于11月10日宣布捐赠，沙箱仅是CNCF入门成熟阶段，并不代表生产就绪认证。\n\n**Source:** [CNCF accepts KubeRay as sandbox project for Kubernetes Ray clusters](https://techgig.com/news/software-devops/cncf-accepts-kuberay-as-sandbox-project-for-kubernetes-ray-clusters/136311531)\n\n## 分析\n\nOpenShell代表的是一种架构转向：代理安全不再靠提示词约束或应用层自查，而是通过沙箱、系统调用限制、网络策略和凭证代理构成强制边界。这与容器时代从“可信应用”转向“零信任工作负载”的路径一致。对平台团队而言，真正需要评估的是策略执行点是否在代理控制之外、凭证是否始终不可见、审计事件是否可被现有SIEM消费，而不是新增了哪个CRD。\n\nEKS的工作负载身份补齐了代理规模化的身份短板。此前Pod通常共享节点或服务账户身份，难以区分同一角色下的不同代理，也难以在代理调用外部API时避免长期密钥。SPIFFE身份加短期证书使授权、双向认证和审计可以绑定到具体工作负载，这为多代理系统和跨集群调用提供了更细的信任粒度。企业应关注身份命名规范、证书轮换和与现有IAM策略的映射关系。\n\nKubeRay进入CNCF沙箱说明AI算力编排正在被纳入云原生治理框架。Ray本身解决分布式训练与推理的任务调度，Kubernetes解决资源与生命周期，两者结合后的难点在队列、配额、gang scheduling和故障恢复。沙箱身份意味着项目仍需证明多租户隔离、升级兼容性和生产运维能力。对采用Ray的团队来说，短期价值在于统一调度接口，长期价值在于避免被单一厂商的托管服务锁定。\n\n接下来值得观察三条线能否汇合：代理运行时是否形成可移植的隔离与策略标准，工作负载身份是否在EKS之外被更多平台采用，以及KubeRay能否在CNCF社区中补齐高可用与安全默认值。三者共同决定AI代理能否以可审计、可迁移的方式运行在生产集群中。\n\n## 结论\n\n当天的云原生新闻显示，AI代理正在推动平台工程重画三条边界：运行时隔离、工作负载身份和算力编排。企业不应只追逐新项目名称，而应围绕强制隔离、短期凭证、策略可验证性和跨集群可移植性建立评估清单。\n"
+    },
+    {
+      "category": "tech",
+      "filename": "2026-12-02-tech-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "科技新闻：Claude落地本地数据中心、AWS开源权重模型Ergo与HPE主权AI工厂",
+        "date": "2026-12-02",
+        "author": "云原生观察",
+        "source": "https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents",
+        "categories": [
+          "tech"
+        ],
+        "tags": [
+          "enterprise-ai",
+          "sovereign-cloud",
+          "ai-infrastructure",
+          "open-weight-models",
+          "data-sovereignty"
+        ]
+      },
+      "content": "# 科技新闻：Claude落地本地数据中心、AWS开源权重模型Ergo与HPE主权AI工厂\n\n12月2日的企业科技新闻围绕“AI算力放在哪里、由谁控制”展开。AWS把Anthropic Claude带入客户自建数据中心，并用开源权重模型Ergo压低推理成本；HPE则在Discover Barcelona上扩展主权云与AI工厂产品，强调数据驻留、代理治理和单位token成本。前沿模型与基础设施正在同时向客户侧下沉。\n\n## 主要新闻\n\n### AWS与Anthropic把Claude带到本地AI工厂\n\nAmazon 12月2日宣布，AWS AI Factories首次可在客户自有数据中心内通过Amazon Bedrock提供Claude模型，推理在客户安全边界内完成。AWS负责部署和运营AI工厂，客户提供空间与电力；设施使用AWS Trainium和NVIDIA GPU，并通过Nitro v7提供Zero Operator Access，Amazon Bedrock在推理期间同样启用该限制，AWS运营商和模型提供方均无法访问客户数据。双方同时推出Claude Managed Agents for Amazon Bedrock预览版，由AWS托管Anthropic代理框架，代理的记忆与会话历史保存在Bedrock，工具和代码运行在客户AWS账户内，访问由IAM控制。Akbank、Forlex和Petrobras等被列为早期采用者。\n\n**Source:** [AWS and Anthropic bring Claude on-premises via AI Factories](https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents)\n\n### AWS发布开源权重模型Ergo，主打速度与低成本\n\nTechTarget 12月2日报道，AWS在re:Invent发布开源权重模型Ergo，定位为快速、面向代理推理的企业模型，输出速度约400 tokens/秒，定价为每百万输入token 1美元、每百万输出token 3美元。与Moonshot的Kimi K3相比，Ergo输入更贵但输出更便宜；与Claude Opus 5.5的4美元输入、20美元输出相比则明显低价。AWS称搭配Trainium3和Trainium3SR推理系统时输出速度可达2200 tokens/秒。文章指出，Ergo瞄准希望摆脱中国开源模型供应风险的企业，但分析师认为其准确性、可靠性和大规模表现仍需生产验证。AWS同时推出Greenlight自动化推理服务预览，把企业政策转成代理必须遵循的确定性规则。\n\n**Source:** [AWS enters open-weight AI race with low-cost Ergo model](https://www.techtarget.com/news/aws-enters-open-weight-ai-race-with-low-cost-ergo-model/876149/)\n\n### HPE扩展主权云与AI工厂，强调控制与成本\n\nSiliconANGLE 12月2日报道，HPE在Discover Barcelona上发布一系列主权云和AI基础设施能力。CloudOps Software for Service Providers新增在指定地理边界内构建和运营主权云服务的框架，要求参与提供商落实数据驻留、所有权、运营、加密和灾备控制；OpsRamp推出本地部署版本，使运营遥测和AI代理监控数据留在自有环境；HPE Private Cloud新增机密计算服务和计划于明年1月商用的气隙PC3000。AI经济性方面，HPE Private Cloud AI引入基于NVIDIA NeMo Switchyard的混合模型路由，可按成本、质量、性能和数据敏感度把请求分配到本地或外部模型，并提供token成本预估、预算限制和按工作负载计量；Project Andiamo则面向自建AI工厂的客户，计划2027年第一季度可用。\n\n**Source:** [HPE expands sovereign and AI cloud infrastructure with emphasis on control and cost](https://siliconangle.com/2026/12/02/hpe-expands-sovereign-and-ai-cloud-infrastructure-with-emphasis-on-control-and-cost/)\n\n## 分析\n\nClaude进入客户数据中心说明前沿模型的分发模式正在分层。对受监管行业而言，把模型 API 放在公有云往往无法满足数据驻留和运营者访问限制；把整座AI工厂部署进客户机房，则把“云服务”变成一种可审计的本地基础设施。真正的差异化不在模型名称，而在谁能证明运营者无法读取推理数据、密钥由谁掌控、故障时如何恢复，以及本地容量能否跟上模型迭代。\n\nErgo反映另一种竞争逻辑：企业并不总是需要最强模型，而是需要在可接受质量下控制token成本与供应风险。开源权重提供了可移植性和议价空间，但也把评测、微调、安全和运维责任转移给客户。AWS用低价输出和高速推理吸引代理工作负载，同时用Greenlight把治理做成可执行规则。企业应把模型选择放进真实任务轨迹中评测，而不是只看公开榜单或单价。\n\nHPE的发布把主权云从“数据存放在境内”扩展为“谁控制基础设施、运营数据和恢复能力”。混合模型路由和按token计量则直接回应AI工厂的经济性问题：不是每个请求都需要最大模型，代理的编排、工具调用和代码执行也不必占用昂贵GPU。对平台团队来说，这意味着AI基础设施的治理将与FinOps、身份和策略执行深度耦合。\n\n接下来值得观察的是本地AI工厂的实际交付周期与单位成本、开源权重模型在生产任务中的稳定性，以及主权云认证是否形成可比较标准。若客户能在自己的机房获得接近公有云的前沿模型体验，企业AI的采购边界和云厂商的收入结构都可能被重新划分。\n\n## 结论\n\n当天的科技新闻共同指向AI基础设施的“客户侧化”：模型进入本地机房，权重走向开放，云服务被拆解为可计量、可治理的算力与代理运行时。企业应优先验证数据控制权、总拥有成本和可迁移性，而非单纯追逐模型参数。\n"
+    },
+    {
+      "category": "fintech",
+      "filename": "2026-12-02-fintech-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "金融科技：巴西Open BRL稳定币、Sberbank加密钱包与代币化证券并购",
+        "date": "2026-12-02",
+        "author": "云原生观察",
+        "source": "https://paymentexpert.com/2026/12/01/b3-open-brl-stablecoin-with-six-banks/",
+        "categories": [
+          "fintech"
+        ],
+        "tags": [
+          "stablecoins",
+          "tokenization",
+          "digital-assets",
+          "banking",
+          "cross-border-payments"
+        ]
+      },
+      "content": "# 金融科技：巴西Open BRL稳定币、Sberbank加密钱包与代币化证券并购\n\n12月1日的金融科技新闻显示，数字资产正在从零售投机走向受监管的金融基础设施。巴西交易所B3联合六家银行推出雷亚尔稳定币Open BRL，俄罗斯Sberbank在手机银行中上线加密钱包，Uphold则通过收购德国DLT Finance取得欧洲代币化证券牌照。稳定币、托管与结算正在被纳入银行和交易所体系。\n\n## 主要新闻\n\n### B3与六家银行计划推出雷亚尔稳定币Open BRL\n\nPayment Expert 12月1日报道，巴西主要交易所B3与Bradesco、BTG Pactual、Itaú Unibanco、Safra、Santander和XP六家银行宣布共同开发雷亚尔锚定稳定币Open BRL。初期由B3负责系统搭建、基础设施管理和数据迁移，Banco B3负责发行；六家合作机构负责集成和用例评估，运营安排与治理仍待确定。文章指出，巴西稳定币市场由USDT等美元锚定资产主导，Pix已覆盖大量国内零售支付需求，因此Open BRL的定位不是争夺零售钱包，而是为银行和金融机构提供中立的共同结算资产，用于银行间转账和代币化资产交易的现金腿。B3同时在开发代币化股票交易平台。\n\n**Source:** [B3 and six banks plan Open BRL Brazilian real stablecoin](https://paymentexpert.com/2026/12/01/b3-open-brl-stablecoin-with-six-banks/)\n\n### 俄罗斯Sberbank在手机银行推出BTC、ETH与USDT钱包\n\nCointelegraph 12月1日报道，俄罗斯最大银行Sberbank开始通过手机银行应用提供加密货币钱包，首批支持比特币、以太币和Tether的USDT，并在数日内逐步开放买卖与转账。服务先面向Android应用和网页平台，iOS用户需等待应用更新。客户在交易前必须通过八道问题测试；俄罗斯法规将非合格投资者通过单一中介的年购买额限制在30万卢布（约3600美元）。Sber表示客户可在法律和服务规则允许的条件下向外部钱包转账，其发言人称个人可向自己在海外已识别的托管钱包转账，包括外国交易所钱包，但可能适用拟议的48小时冷静期。俄罗斯央行此前表示个人不得向自托管钱包转账。莫斯科交易所也计划于周二启动加密交易。\n\n**Source:** [Russia's biggest bank rolls out wallets with BTC, ETH and USDT support](https://cointelegraph.com/news/russia-sberbank-crypto-wallets-btc-eth-usdt)\n\n### Uphold收购德国DLT Finance，扩展欧洲代币化证券基础设施\n\nThe Block 12月1日报道，Uphold完成对德国DLT Finance的收购，获得九张MiFID投资公司牌照和MiCA加密资产授权，以扩展面向欧洲代币化证券的受监管基础设施。交易金额未披露，CoinDesk报道称总价值在“高八位数”区间。DLT Finance年交易量超过100亿美元。Uphold CEO Simon McLoughlin表示，银行、券商和金融科技公司希望通过单一集成提供传统与数字资产，包括24/7交易、更快结算和部分所有权，而不必重建现有系统。文章同时提到欧洲代币化资产规则较窄、额度上限和牌照限制可能抑制流动性。\n\n**Source:** [Uphold acquires Germany's DLT Finance to expand tokenized securities in Europe](https://www.theblock.co/news/business/2026-12-01-uphold-acquires-dlt-finance-tokenized-securities-europe-448261)\n\n## 分析\n\nOpen BRL的关键不在“又一个稳定币”，而在治理与中立性。由交易所旗下银行发行、多家竞争银行共同参与，可以避免某家商业银行发行的代币被同业拒绝接受的问题，为银行间结算和代币化资产交易提供共同现金腿。它与Pix不是替代关系：Pix解决零售实时支付，Open BRL更可能服务于批发结算、资产交易和跨境场景。监管机构接下来需要明确储备资产、赎回权、审计频率和跨境流通规则。\n\nSberbank的举措说明俄罗斯正在把加密资产纳入银行渠道而非放任离岸交易。八题测试、年度购买上限、托管钱包限制和潜在冷静期，构成一种“受控开放”模式：用户可以在熟悉的银行应用中接触加密资产，但自托管和跨境转移仍受限制。对银行而言，这既是留住客户的手段，也是把合规与监控嵌入产品的方式。真正的考验在于托管安全、资产隔离和制裁环境下的跨境转账规则。\n\nUphold收购DLT Finance反映欧洲代币化证券的整合趋势。MiFID牌照加MiCA授权意味着合规基础设施本身成为稀缺资产，收购比逐国申请更快。银行和券商希望以单一接口接入传统与数字资产，但欧洲碎片化的规则、额度上限和流动性不足仍是障碍。能否把牌照优势转化为可规模化的结算网络，取决于托管、清算和跨境互操作能力。\n\n接下来值得观察巴西Open BRL的治理文件和监管定位、俄罗斯加密交易的实际流动性及转账限制执行情况，以及欧洲代币化证券规则是否放宽。三者共同决定数字资产能否从边缘产品变成主流金融管道。\n\n## 结论\n\n当天的金融科技新闻表明，数字资产的竞争焦点已从发行代币转向受监管的结算、托管和牌照。银行、交易所与合规基础设施提供商正在成为稳定币和代币化资产的实际入口，企业应重点评估治理中立性、储备透明度和跨境合规成本。\n"
+    },
+    {
+      "category": "politics",
+      "filename": "2026-12-02-politics-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "政策动态：全球隐私大会代理式AI决议、英国国家云计划与菲律宾PIA新规",
+        "date": "2026-12-02",
+        "author": "云原生观察",
+        "source": "https://www.pearlcohen.com/global-privacy-assembly-adopts-resolution-on-privacy-protective-agentic-ai/",
+        "categories": [
+          "politics"
+        ],
+        "tags": [
+          "ai-regulation",
+          "data-privacy",
+          "cloud-procurement",
+          "compliance",
+          "agentic-ai"
+        ]
+      },
+      "content": "# 政策动态：全球隐私大会代理式AI决议、英国国家云计划与菲律宾PIA新规\n\n12月1日前后的政策新闻显示，AI治理正在从原则宣示转向具体流程：全球隐私大会通过代理式AI隐私决议，英国启动国家云基础设施计划以整合每年约10亿英镑的公共云采购，菲律宾则把高风险AI和自动化决策纳入强制隐私影响评估。规则的重心正落在代理、采购和评估记录上。\n\n## 主要新闻\n\n### 全球隐私大会通过隐私保护型代理式AI决议\n\nPearl Cohen 12月1日撰文介绍，全球隐私大会（GPA）第48届闭门会议通过《关于隐私保护型代理式AI的决议》，覆盖公共和私营组织使用、部署和分发处理个人数据的AI代理。决议采用OECD定义，强调组织仍需对代理自主发起或通过工具、其他代理和连接服务处理的个人数据负责，不能假设代理会遵守组织规则。决议列出代理特有风险：跨运营商工具导致数据流不可预知、单一错误输出可能级联、代理记忆保留过多或不准确数据、广泛访问与委托权限增加操纵和越权风险、提示注入与数据投毒扩大攻击面、员工未经批准部署代理等。建议措施包括部署前生命周期审查和隐私影响评估、按数据敏感度限制代理为可逆操作、工具调用可追溯、记忆分区、强制人工介入点、可暂停停止或撤销操作、对抗测试和实时监控，以及告知个人何时在与代理交互。决议不具约束力，美国联邦贸易委员会投了弃权票。\n\n**Source:** [Global Privacy Assembly Adopts Resolution on Privacy-Protective Agentic AI](https://www.pearlcohen.com/global-privacy-assembly-adopts-resolution-on-privacy-protective-agentic-ai/)\n\n### 英国启动国家云基础设施计划，整合公共部门云采购\n\nGOV.UK 12月2日发布公告，英国政府启动国家云基础设施计划（NCIP），以更统一的方式采购支撑公共服务的计算与存储。政府目前每年在数字公共服务背后的云服务上花费约10亿英镑，各部门虽在同一协议下工作，但基本各自采购。NCIP由DCMS与Government Commercial Agency合作推进，目标是整合购买力、为部门提供更多选择和灵活性、降低对单一供应商的依赖、增强韧性、促进竞争，并为大规模AI部署提供基础设施。政府将从本月起邀请行业参与 shaping，首阶段新模式预计2027年底到位。公告明确支持英国科技企业，希望为其提供规模化验证技术的机会。\n\n**Source:** [Launch of new National Cloud Infrastructure Programme](https://www.gov.uk/government/news/launch-of-new-national-cloud-infrastructure-programme)\n\n### 菲律宾要求高风险AI和自动化决策进行隐私影响评估\n\nMediaNama 12月1日报道，菲律宾国家隐私委员会（NPC）第2026-01号通函规定，特定数据处理活动必须进行隐私影响评估（PIA），包括高风险AI应用、定向广告、生物识别数据处理和显著影响个人的自动化决策。通函日期为11月24日，将监管方式从“所有处理个人数据的系统都需评估”转为按指定处理类别和隐私风险确定范围，同时覆盖现有和新系统，新系统须在采用或部署前完成评估。通函在报纸公布15天后生效，组织有120天合规期。八类强制评估活动包括敏感个人信息、高风险个人信息、大规模处理（年处理1万人以上推定为大规模）、弱势群体、自动化决策与画像、AI/机器学习/人脸识别等新兴技术、定向广告与行为追踪，以及其他监管要求。评估须记录数据流、风险、现有保障、残余风险和补充措施，并要求利益相关方参与。\n\n**Source:** [Philippines mandates privacy impact assessments for high-risk AI, targeted advertising and automated decisions](https://world.medianama.com/philippines-mandates-privacy-impact-assessments-for-high-risk-ai-targeted-advertising-and-automated-decisions/)\n\n### 新墨西哥州起诉Musk与xAI，指Grok生成儿童性虐待材料\n\n新墨西哥州司法部12月1日宣布，已在该州第一司法地区法院起诉Elon Musk和xAI，指控其AI聊天机器人Grok被用于生成儿童性虐待材料和未经同意的私密影像，包括描绘真实新墨西哥州儿童的性化图像。诉状称被告在多次警告后仍未设置足够防护，并将儿童个人信息和照片纳入商业模式，未经通知或同意使用用户发布在X上的照片训练Grok。州方提出六项诉讼请求，包括违反《新墨西哥州不公平行为法》、非良心交易行为、非法收集和利用儿童数据、无证从事法律和医疗执业、不当得利和公共妨害，并寻求永久禁令、每次故意违规5000美元民事罚款、利润返还和消除公共妨害的措施。\n\n**Source:** [New Mexico Department of Justice Sues Elon Musk, xAI Over Grok's Creation of Child Sexual Abuse Material and Nonconsensual Explicit Images](https://nmdoj.gov/press-release/new-mexico-department-of-justice-sues-elon-musk-xai-over-groks-creation-of-child-sexual-abuse-material-and-nonconsensual-explicit-images/)\n\n## 分析\n\nGPA决议的价值在于把代理治理从抽象伦理变成可检查的控制项。代理与传统应用最大的差别是自主调用工具、跨服务传递数据和保留记忆，因此组织不能只在模型层做审核，而要在身份、权限、工具调用日志、记忆隔离和人工介入点上设置硬约束。决议虽不具约束力，但它反映了多国数据保护机构的共同预期，可能成为监管沙箱和执法解释的参考。美国FTC弃权也提示，跨大西洋的代理治理仍存在分歧。\n\n英国NCIP把云采购提升为产业与主权议题。过去各部门分散采购导致议价能力分散、供应商锁定和韧性不足；集中框架可以改善价格、互操作和退出机制，但也需要避免形成新的单一入口。公告把AI部署列为核心目标，意味着云合同将越来越多地包含算力类型、数据驻留、模型服务和退出迁移条款。对供应商而言，竞争点将从单点产品转向能否满足公共部门的透明度、韧性和本地产业要求。\n\n菲律宾的通函体现了“基于风险、基于类别”的监管思路。强制PIA把合规从一次性声明变成持续文档：组织必须说明数据如何流动、风险如何评估、残余风险是否可接受，以及谁对系统负责。对使用AI进行信贷、招聘、广告或自动决策的企业，这意味着上线前需要更完整的模型清单、数据映射和人工复核机制。120天合规期对大型组织已紧张，对中小企业和跨境服务商更是挑战。\n\n新墨西哥州诉讼则从消费者保护和产品责任角度切入AI危害，绕过传统内容平台免责框架，直接指向模型设计、年龄验证、数据使用和商业化。若案件推进，可能迫使AI公司公开更多安全测试和年龄保障细节，也可能引发其他州效仿。它与GPA决议形成互补：一个制定软性标准，一个用执法寻求具体救济。\n\n接下来值得观察GPA成员是否把决议转化为国内指引、英国NCIP的采购框架如何写入数据驻留与退出条款、菲律宾首批PIA的执行尺度，以及xAI诉讼是否推动AI产品责任立法。这些进展将决定代理与云基础设施的合规成本如何分配。\n\n## 结论\n\n当天的政策新闻说明AI治理正在进入“可记录、可审计、可追责”的阶段。代理隐私、公共云采购和高风险AI评估看似分散，实则都要求组织证明数据流、控制点和责任链。企业应把合规文档与系统架构同步设计，而不是等到上线后再补材料。\n"
+    },
+    {
+      "category": "military",
+      "filename": "2026-12-02-military-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "军事应用：自主无人机蜂群、DARPA Albatross与MQ-28对地打击",
+        "date": "2026-12-02",
+        "author": "云原生观察",
+        "source": "https://uk.leonardo.com/en/news-and-stories-detail/-/detail/leonardo-advances-sovereign-drone-swarming-capability-through-sovereign-hunter-trials",
+        "categories": [
+          "military"
+        ],
+        "tags": [
+          "drone-swarm",
+          "edge-computing",
+          "autonomous-systems",
+          "defense-ai",
+          "cca"
+        ]
+      },
+      "content": "# 军事应用：自主无人机蜂群、DARPA Albatross与MQ-28对地打击\n\n12月1日的军事技术新闻集中在自主系统的三个层面：Leonardo在英国完成多平台无人机蜂群试验，DARPA寻求把自主翱翔软件推广到工业无人机以延长航程，Boeing的MQ-28则完成自主对地武器投放。蜂群协同、边缘智能和无人作战飞机的能力正在从演示走向可集成的工程模块。\n\n## 主要新闻\n\n### Leonardo完成Sovereign Hunter蜂群试验，展示边缘智能\n\nLeonardo UK 12月1日宣布，Sovereign Hunter项目完成最新阶段试验，联合Volander、Faculty AI、Applied AGI和Uplift 360等英国中小企业，在真实作战条件下演示自主无人机蜂群任务。试验于夏季在康沃尔Predannack机场的国家无人机中心进行，重点是“边缘智能”：多架自主平台可执行高层指令、相互协作和交接任务，并在没有持续人工控制的情况下适应变化。系统能力包括目标探测识别、自主决策和多平台蜂群协同。Applied AGI的BEACONN机器学习自动目标识别产品与合作伙伴的平台及任务规划软件集成，实现目标检测和地理定位，支持自主任务规划。Leonardo称Sovereign Hunter是英国首个全域分散式自主协同平台蜂群演示，从概念到演示仅用六个月。\n\n**Source:** [Leonardo advances sovereign drone swarming capability through Sovereign Hunter trials](https://uk.leonardo.com/en/news-and-stories-detail/-/detail/leonardo-advances-sovereign-drone-swarming-capability-through-sovereign-hunter-trials)\n\n### DARPA寻求工业伙伴测试Albatross自主翱翔软件\n\nDefense War Room 12月1日报道，DARPA在11月30日公布Albatross自主翱翔项目飞行测试结果，称算法使2米和4米级无人机的航程与续航提升一倍以上，且无需增加传感器。DARPA战略技术办公室于11月18日发布特别通知DARPA-SN-27-04，征集早期接入伙伴把政府拥有的软件集成到私营无人机系统，回复截止12月17日。Albatross包含两部分：离机软件用高空风模型规划航线，机载软件在NVIDIA Jetson计算机和PX4/Pixhawk兼容飞控上运行，利用热气流和山脊升力减少电池消耗。代码存放在政府Git仓库，按Distribution C限制分发，仅限美国政府机构及其承包商访问。RFI要求回应平台集成、源代码反馈和产品转化，且明确这不是招标，不会据此授标。\n\n**Source:** [DARPA Seeks Industry Partners to Test Albatross Soaring Software That More Than Doubled Small Drone Range](https://defensewarroom.com/2026/12/01/darpa-albatross-autonomous-soaring-drones/)\n\n### Boeing MQ-28完成自主对地武器投放\n\nBoeing 12月1日宣布，MQ-28 Ghost Bat协同作战飞机在加利福尼亚Point Mugu成功执行空对地武器交战，距其完成空对空导弹发射不到一年。任务中，MQ-28自主起飞和运行，升空后机动到最佳防区外投放位置以降低模拟威胁暴露，在获得地面控制站Boeing操作员授权后投放GBU-39/B小直径炸弹，命中指定地面目标。Boeing称这验证了MQ-28执行精确打击任务的能力，以及在恶劣环境和天气条件下昼夜攻击目标的自主任务能力。任务亮点包括自主飞行、防区外投放机动和人在回路的交战授权。\n\n**Source:** [MQ-28 air-to-ground strike: Another 'first' in under a year](https://www.boeing.com/features/2026/12/mq-28-air-to-ground-strike-another-first-in-under-a-year)\n\n### DISA扩展印太边缘云，支持本地AI推理\n\nExecutiveGov 12月1日报道，DISA混合云经纪人Trisha Huffer介绍，联合操作边缘（JOE）云能力使印太地区部队可在本地运行AI模型，而不依赖连接美国本土的链路。报道称DISA正在扩展面向印太部队的边缘云服务，把计算和数据存储推向战术边缘，以降低延迟、提高在有争议网络环境下的可用性。该方向与军方对边缘AI、断连运行和本地数据处理的需求一致。\n\n**Source:** [DISA's Trisha Huffer Details Indo-Pacific Cloud Offerings](https://www.executivegov.com/articles/disa-trish-huffer-edge-sovereign-cloud-indo-pacific)\n\n## 分析\n\nLeonardo的试验说明蜂群能力的关键已从“飞多少架”转向“如何分工与交接”。真正的难点在通信受限、平台异构和目标动态变化时，蜂群能否保持任务连续性。边缘智能把部分决策放在机上，减少对地面站的依赖，但也带来目标识别误判、交战规则嵌入和人为监督如何保留的问题。英国强调主权能力和中小企业协作，反映欧洲在无人系统供应链上追求自主可控。\n\nDARPA Albatross走的是另一条路：不改造机体，而用软件从环境中获取能量。对小型无人机而言，续航是最硬的约束，航程翻倍意味着同样的电池可以覆盖更大区域或执行更久的情监侦任务。政府拥有代码、依托Jetson和PX4/Pixhawk等通用硬件，理论上能降低集成门槛；但Distribution C限制把许多盟友企业排除在外，与“开源工具箱”的表述存在张力。夜间热气流减弱、天气与地形依赖也是实际限制。\n\nMQ-28的进展把自主协同飞机从概念推向武器系统集成。自主飞行和防区外机动降低了飞行员风险，但最终的武器投放仍由地面操作员授权，体现当前“人在回路”的作战伦理与法律框架。对军方而言，真正的评估点不只是命中精度，还包括在电子战、通信中断和复杂空域下的生存性，以及与其他有人机、无人机和指挥系统的互操作。\n\nDISA的边缘云扩展补上了使能层。蜂群、自主飞机和边缘AI都需要在断连或低带宽条件下处理传感器数据、共享态势并执行任务。把云能力推到战术边缘，意味着身份、数据分级、更新和零信任控制必须适应 intermittently connected 环境。接下来值得观察Leonardo蜂群是否进入采办、DARPA是否发布后续招标、MQ-28与CCA项目的整合进度，以及边缘云能否在真实演习中证明韧性。\n\n## 结论\n\n当天的军事新闻显示，自主系统竞争正在从单平台性能转向“蜂群协同、环境取能、武器集成和边缘算力”的组合能力。各国军方需要在提升自主性的同时，明确授权边界、通信降级方案和供应链主权，避免演示能力无法转化为可持续的作战系统。\n"
+    }
+  ],
+  "summary": "Generated posts covering cloud-native, tech, fintech, politics, and military news for December 2, 2026.",
+  "stats": {
+    "total_posts": 5,
+    "posts_by_category": {
+      "cloud-native": 1,
+      "tech": 1,
+      "fintech": 1,
+      "politics": 1,
+      "military": 1
+    }
+  }
+}
