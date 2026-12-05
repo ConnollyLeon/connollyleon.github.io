@@ -1,0 +1,125 @@
+{
+  "posts": [
+    {
+      "category": "cloud-native",
+      "filename": "2026-12-05-cloud-native-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "云原生技术动态：CRI-O停止容器级恢复、GKE五分钟左右扩至5000节点与Kubeflow正式毕业",
+        "date": "2026-12-05",
+        "author": "云原生观察",
+        "source": "https://www.cncf.io/blog/2026/12/04/cri-o-ended-support-for-container-level-restore/",
+        "categories": [
+          "cloud-native"
+        ],
+        "tags": [
+          "cri-o",
+          "kubernetes",
+          "gke",
+          "kubeflow",
+          "security"
+        ]
+      },
+      "content": "\n# 云原生技术动态：CRI-O停止容器级恢复、GKE五分钟左右扩至5000节点与Kubeflow正式毕业\n\n12月4日前后的云原生新闻分别从安全边界、规模弹性和AI工作负载三个方向推进。CRI-O宣布停止支持容器级恢复，理由是这条路径无法强制“只接受可信检查点”并落实目的地的安全策略；GKE把5000节点的自助扩容压缩到五分钟以内；KubeCon北美站则见证Kubeflow从CNCF毕业，以及推理与智能体流量成为Kubernetes上的主流生产负载。\n\n## 主要新闻\n\n### CRI-O停止容器级恢复：检查点不是普通镜像\n\nCRI-O维护者Ayato Tokubi在12月4日的CNCF博客中宣布，所有受支持版本的CRI-O都不再支持容器级恢复（container-level restore）。该功能借助CRIU从保存的进程状态重建单个容器，使应用从检查点继续运行，而不是从头启动。停止支持的原因不是发现CRIU本身的漏洞，而是现有集成路径无法在上游强制“只允许可信检查点输入”，也无法保证恢复后的进程权限符合目的地的安全策略。\n\n文章解释，检查点与普通容器镜像的性质不同。普通镜像只提供文件系统和启动配置，而检查点还包含序列化的执行状态，例如进程内存、寄存器、打开的资源以及安全属性。恢复时，CRI-O可能从检查点重建凭据、Linux capabilities和seccomp状态，而不是应用目标容器请求的securityContext。结果是，一个在Kubernetes配置里看起来受限的工作负载，可能以配置未授权的权限运行。CRI-O已将这一权限错配列入安全公告。\n\n配置项`container_level_enabled`提供三个取值：默认的`checkpoint_only`允许创建检查点但禁用恢复，`none`同时关闭两者，`checkpoint_restore`则启用但不受支持的恢复。该默认值在CRI-O 1.35.9、1.36.6和1.37.0及后续补丁版本中引入；更早的1.35和1.36补丁在CRIU可用时仍默认开启恢复。维护者建议用`crio status config`核对每个节点的实际配置，运营方若手动开启恢复，需自行承担可信输入和权限适配的责任。项目正推进KEP-5823的Pod级检查点与恢复，目标是引入命名空间级资源、独立恢复授权，并校验恢复工作负载与捕获的Pod规格一致。\n\n**Source:** [CRI-O ended support for container-level restore](https://www.cncf.io/blog/2026/12/04/cri-o-ended-support-for-container-level-restore/)\n\n### GKE支持五分钟内自助扩容至5000节点\n\nGoogle Cloud在12月3日发布博客，宣布GKE客户可以自助把集群扩展到5000个节点，无需提交支持工单，并能在五分钟以内完成。此前要达到这种规模，需要GKE工程团队修改默认配置和隐藏参数，企业跨多个集群管理时很容易拖慢业务。新能力主要面向高性能计算和大型批处理：数据团队早上把集群从基线扩到5000节点，白天处理数据，晚上再缩容。\n\n底层有三项改动。第一是控制平面预测性扩容：GKE的控制平面会依据滚动八天的历史规模窗口动态调整虚拟机规格；对于每天或每周出现的尖峰负载，系统不会把控制平面缩得太小，从而在突发时无需等待逐级扩容。第二是高Pod吞吐默认开启：集群一旦超过1000节点，系统会自动启用更高的Pod吞吐配置，省去人工调整API Server QPS和调度器参数。第三是集群自动扩缩器与节点就绪路径的优化，包括提高单次扩容的节点上限、扩大托管实例组规模、引入快速装箱路径，以及提升cloud-controller-manager等组件的并发度。\n\nGoogle同时提醒，Pod反亲和性若被用来强制“每节点一个业务Pod”，在大集群里会显著拖慢调度器和自动扩缩器，建议改用资源请求或hostPort等手段。对运行HPC、批处理和AI训练的团队而言，这次更新的意义不只是“能到5000节点”，而是把过去依赖人工豁免的规模门槛变成了产品默认行为。\n\n**Source:** [Fast, self-service GKE scaling to 5,000 nodes](https://cloud.google.com/blog/products/containers-kubernetes/fast-self-service-gke-scaling-to-5000-nodes)\n\n### KubeCon北美站：Kubeflow毕业，推理与智能体成为主流负载\n\nPyTorch基金会12月3日的博客总结了KubeCon + CloudNativeCon北美2026的关键信号。大会开场给出的数字是：过去八个月行业推理流量增长四倍，智能体已占全部推理流量的70%以上。CNCF执行董事Jonathan Bryce称，推理不再只是云原生的“机会”，而是已经变成云原生的生产工作负载。训练、强化学习、推理和智能体都依赖PyTorch基金会托管的项目，而这些项目又都运行在Kubernetes上。\n\nKubeflow在主题演讲中宣布正式从CNCF毕业，这是基金会最高成熟度级别。项目自2017年启动以来下载量超过5亿次，贡献者接近9000人，子项目覆盖Spark Operator数据处理、Trainer分布式训练与强化学习、Katib超参数优化、Notebooks、Pipelines和Hub模型目录。演讲还强调PyTorch与Kubeflow的协作：TorchElastic进入Kubernetes后成为torchrun的一部分，NVIDIA Run:ai团队则基于Kubeflow Trainer和KAI Scheduler实现带拓扑感知的PyTorchJob gang scheduling。\n\n同一场演讲宣布KubeRay以Sandbox级别加入CNCF，Ray作为Kubernetes内部的作业运行时负责进程调度、协调、数据移动和故障处理；vLLM与llm-d则展示了生产推理的调优细节。Red Hat和Oracle的讲者介绍用KServe缓存编译后的GPU内核，并以签名OCI工件分发，在突发流量测试中把vLLM Pod就绪时间缩短30%至70%。这说明云原生AI的竞争点正从“能否跑起来”转向冷启动、吞吐和成本。\n\n**Source:** [PyTorch Foundation Projects Featured in the Cloud Native AI Stack at KubeCon + CloudNativeCon North America 2026](https://pytorch.org/blog/pytorch-foundation-projects-featured-in-the-cloud-native-ai-stack-at-kubecon-cloudnativecon-north-america-2026/)\n\n## 分析\n\nCRI-O的决定值得放在更大的供应链安全背景中理解。检查点恢复本质上是在“复活”一段已有的进程状态，而不是从一个已知镜像重新构建环境。CRIU的文档明确假设输入镜像可信、机密且未被篡改，但CRI-O此前把检查点当作带特殊注解的普通镜像，通过常规容器创建路径交付，无法证明检查点由谁创建、是否被修改、保存的权限是否被目的地允许。停止支持是一种“缩小可信计算基”的做法：与其在运行时猜测输入是否安全，不如让不受支持的路径退出漏洞响应范围，并把资源集中到带显式授权和策略校验的Pod级设计上。企业应尽快检查节点配置，确认默认的`checkpoint_only`确实生效，而不是只在文档层面假设。\n\nGKE的5000节点能力则说明规模问题正在从“容量”转向“控制面工程”。很多团队并非买不到机器，而是卡在调度队列、API Server限流、节点就绪时间和控制平面规格的连锁瓶颈上。用八天历史窗口预判尖峰、在超过1000节点时自动提高Pod吞吐，本质上是把运维经验编码成默认策略。但这也意味着平台团队需要重新审视反亲和性、镜像拉取、网络地址分配和可观测性采样率等在大规模下会被放大的设计选择。自助扩容降低了门槛，却不会自动消除“扩得快、坏得也快”的风险。\n\nKubeflow毕业和KubeRay进入CNCF，标志着云原生与AI社区的边界进一步融合。过去企业常把AI平台当作独立栈建设，现在训练、推理和智能体都落在同一套Kubernetes控制面上，身份、策略、GPU调度和可观测性可以复用。但AI负载对冷启动、内核编译、模型加载和网络带宽的要求远高于传统微服务，单纯套用微服务的扩缩容策略往往得不偿失。缓存编译内核、gang scheduling和拓扑感知调度这些“细节”，正在成为平台竞争力的核心。\n\n把三条新闻放在一起看，云原生正在同时向内收紧安全边界、向外扩展规模上限，并向上承接AI工作负载。接下来值得观察：KEP-5823能否形成可用的Pod级恢复标准，其他运行时是否会跟随CRI-O收紧检查点策略，GKE的大规模默认配置在真实企业集群中的稳定性，以及Kubeflow毕业后的治理节奏能否跟上推理流量的增长速度。\n\n## 结论\n\n当天的云原生动态表明，成熟平台的进步不再只体现在新功能数量，而体现在能否守住安全边界、把规模经验产品化，并让AI负载以可预测的成本运行。企业应优先核对CRI-O检查点配置、重审大规模调度约束，并把AI推理的冷启动与资源效率纳入平台基线，而不是等到故障或审计时再补课。\n"
+    },
+    {
+      "category": "tech",
+      "filename": "2026-12-05-tech-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "科技动态：AWS Greenlight给智能体上数学保险、RNG重构数据中心网络与Snowflake加码Azure",
+        "date": "2026-12-05",
+        "author": "云原生观察",
+        "source": "https://www.ciodive.com/news/tech-bytes-aws-greenlight-salesforce-openai/876345/",
+        "categories": [
+          "tech"
+        ],
+        "tags": [
+          "agentic-ai",
+          "aws",
+          "networking",
+          "snowflake",
+          "governance"
+        ]
+      },
+      "content": "\n# 科技动态：AWS Greenlight给智能体上数学保险、RNG重构数据中心网络与Snowflake加码Azure\n\n12月4日前后，AWS re:Invent的余波仍在扩散：一边是AWS Greenlight试图用自动推理给智能体的行为加上“数学证明”式的护栏，另一边是AWS披露为智能体流量重写的数据中心网络架构；与此同时，Snowflake扩大与微软Azure的多年承诺，把数据与AI工作负载更深地绑定到超大规模云上。三条新闻共同说明，企业AI的瓶颈正在从模型能力转向可验证性、网络承载和长期云成本。\n\n## 主要新闻\n\n### AWS Greenlight：用自动推理给智能体划定不可绕过的边界\n\nCIO Dive 12月4日报道，AWS在re:Invent发布AWS Greenlight公共预览版，将其描述为“首个自动推理服务”。企业可以用自然语言定义智能体可以做什么、不可以做什么，Greenlight再把这些规则转换成确定性的、可被数学证明的约束，从而在智能体执行高风险任务时提供可验证的可靠性。Gartner副总裁分析师Jason Wong指出，AI的可解释性在机器学习时代就已困难，生成式AI的深层网络和多层数据让问题更复杂，而Greenlight的价值在于把策略验证变成可审计的机制。\n\nAWS给出的早期用户包括达美航空、抵押贷款审计软件商LoanLogics和Datadog。达美航空首席架构师Brittany Doncaster称，公司正把自动推理作为构建可信AI的基础；LoanLogics用它为智能体在客户贷款文件上的每一步操作生成可审计记录；Datadog则把AI Gateway接入Greenlight，让客户对智能体动作执行策略。报道同时提到，AWS还发布了开放权重模型Amazon Ergo，并与Anthropic合作让Claude进入本地数据中心，显示云厂商正在同时押注托管AI、开放权重和私有部署三条路线。\n\nGreenlight所回应的，是企业在把智能体接入核心流程时最现实的担忧：模型可能“理解正确但执行错误”，而传统日志只能事后追责，无法事前保证。自动推理若能覆盖策略编写、变更审查和运行时验证，就可能成为智能体治理的基础设施，而不仅是一个演示工具。\n\n**Source:** [Tech Bytes: AWS unveils Greenlight to rein in agentic AI risks](https://www.ciodive.com/news/tech-bytes-aws-greenlight-salesforce-openai/876345/)\n\n### AWS为智能体重写网络：Nitro v7、1.6Tbps网卡与RNG数据中心\n\nNetwork World 12月4日报道，AWS在re:Invent详细介绍了为智能体AI重新设计的数据中心网络与建设策略。AWS认为，智能体会携带大量上下文并频繁彼此通信，这会改变云网络的流量模式，给数据中心fabric、边缘节点和运维团队带来新压力。AWS副总裁兼杰出工程师Colm MacCarthaigh在技术创新主题演讲中称，这些上下文都是网络必须承载、存储必须消化的“比特和字节”。\n\n硬件层面，AWS发布Nitro v7网卡，运行第五代Elastic Fabric Adapter（EFA）网络接口，单卡最高1.6Tbps，带宽是上一代的四倍、消息速率是十倍；首批使用该网卡的C9gn网络优化实例进入预览，单实例最高600Gbps。网络服务层面，AWS推出EC2 at the edge的门控预览，支持客户自建虚拟边缘网络、BGP路由、ECMP负载均衡和BFD故障切换；AWS Ops Agent for networking可跨账户和区域映射拓扑，并用自动推理验证流量路径；VPC SSE connect把第三方安全服务边缘能力接入Transit Gateway和Cloud WAN；与AT&T合作的Interconnect last mile则提供从数据中心、分支和托管站点到AWS的私有连接。\n\n最受关注的是Resilient Network Graphs（RNG）：一种扁平、准随机的数据中心fabric，使用无源ShuffleBox布线和Spraypoint路由。AWS称团队跑了相当于500个模拟年的实验来确定随机性与互联程度，在相同物理空间内实现27%的成本下降和40%的功耗下降。AWS还把服务器和能源系统更多地在工厂预制，约50%的电气与机械工作已移出工地，目标是把从签约到数据中心投运的约30个月进一步压缩。\n\n**Source:** [AWS details networking, data center shifts driven by agentic AI](https://www.networkworld.com/article/4256914/aws-reinvents-networking-for-age-of-agentic-ai.html)\n\n### Snowflake扩大与微软Azure合作，作出数十亿美元级承诺\n\nCloud Computing News 12月4日报道，Snowflake扩大与微软Azure的云基础设施协议，承诺在未来约五年内投入数十亿美元。该协议于12月2日宣布，是在此前10亿美元Azure承诺基础上的加码，双方未披露确切金额。Snowflake称，扩展合作是因为企业对数据与AI工作负载的需求持续增长，双方将深化Snowflake AI服务与微软企业软件的集成，并联合投资客户支持和迁移。\n\n具体安排包括：Snowflake计划在20个Azure区域升级计算基础设施；12月1日其平台在Azure香港东亚区域正式可用，以满足本地数据驻留要求；Snowflake Cortex AI将扩展与Microsoft Foundry和Microsoft Copilot的集成，使企业能在微软的AI开发和工作应用中直接使用Snowflake中的数据；Snowflake与OneLake（Microsoft Fabric的统一存储层）将通过原生Apache Iceberg支持扩大互操作，规划中的能力包括双向数据访问、元数据联邦和统一治理，目标是让企业无需移动或复制数据即可跨平台工作。\n\n这笔交易紧随Snowflake在2026年5月对AWS作出的60亿美元五年承诺。对微软而言，这是Azure作为企业AI数据平台的有力背书；对Snowflake而言，加深与超大规模云的绑定可以换取容量、价格和联合销售支持，但也让“多云中立”的承诺面临更严格的审视。企业客户需要关注合同是否包含排他性条款、跨云数据迁移的成本，以及治理能力能否真正跨Azure、AWS和GCP一致落地。\n\n**Source:** [Snowflake expands Microsoft Azure deal to billions of dollars](https://www.cloudcomputing-news.net/news/snowflake-microsoft-azure-deal/)\n\n## 分析\n\nAWS Greenlight的意义在于把“智能体治理”从提示词和事后审计推进到可证明的策略执行。过去企业给智能体加护栏，主要靠系统提示、工具白名单和人工复核，这些手段在面对长链条任务时容易出现遗漏。Greenlight用自动推理把自然语言规则转成确定性约束，理论上可以在智能体行动前证明其不会越界，并把每次判断留下可审计记录。但企业不能把“数学证明”当成万能药：规则本身是否完整、自然语言到形式化约束的转换是否忠实、策略变更由谁批准，仍然决定系统是否真正安全。Greenlight更适合高风险、边界清晰的任务，例如贷款文件审计和客户数据访问，而不是开放式研究型智能体。\n\nAWS的网络重构则揭示了一个常被忽视的事实：AI不只是算力问题，也是网络和数据中心建设问题。智能体之间的上下文交换会放大东西向流量，GPU集群对带宽、消息速率和尾延迟极其敏感。Nitro v7和EFA、C9gn实例解决的是单节点接入能力，RNG和ShuffleBox解决的是集群级拓扑成本与功耗，工厂预制和模块化建设解决的则是交付周期。把这些改动放在一起看，AWS实际上是在为“智能体成为主要云客户”重建底层供给。对企业来说，选择云平台时不能只看GPU型号和价格，还要看网络拓扑、区域容量和边缘连接能否支撑推理与智能体流量的突发模式。\n\nSnowflake与Azure的加深合作，则反映数据平台正在被卷入超大规模云的长期消费竞争。多年、数十亿美元级承诺能锁定价格和容量，也能让Snowflake更早获得微软AI生态的集成能力；代价是客户可能被间接绑定到单一云，跨云治理和退出成本上升。Snowflake同时向AWS和Azure作出大额承诺，说明多云策略并不等于平均分配，而是按工作负载和客户分布做取舍。企业应把云承诺纳入架构风险模型，明确数据驻留、Iceberg开放格式、AI服务调用和迁移工具的边界，避免“数据可携带”只停留在市场宣传。\n\n三条新闻的共同指向是：企业AI正在从模型试验进入系统工程阶段，竞争焦点变成可验证的治理、可承载的网络和可预测的成本。接下来值得观察Greenlight的正式定价与第三方审计能力、RNG在真实多租户负载下的表现，以及Snowflake在多家超大规模云之间的承诺如何影响客户的实际议价空间。\n\n## 结论\n\n当天的科技新闻表明，智能体要进入生产，必须同时解决“能不能证明它守规矩”“网络能不能承载它”“账单能不能预测”三个问题。企业应优先建设可审计的策略执行、评估网络与边缘架构对推理流量的适配度，并把云承诺的锁定风险写进长期技术路线图。\n"
+    },
+    {
+      "category": "fintech",
+      "filename": "2026-12-05-fintech-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "金融科技：汇丰RedCoin零售稳定币落地、Polygon开放支付接入Base与EBA警示供应商集中度",
+        "date": "2026-12-05",
+        "author": "云原生观察",
+        "source": "https://www.scmp.com/postmag/native/topics/new-digital-currency/article/3376690/hsbc-brings-digital-currency-masses-hong-kongs-first-bank-issued-stablecoin",
+        "categories": [
+          "fintech"
+        ],
+        "tags": [
+          "stablecoins",
+          "tokenization",
+          "cross-border-payments",
+          "banking",
+          "regulation"
+        ]
+      },
+      "content": "\n# 金融科技：汇丰RedCoin零售稳定币落地、Polygon开放支付接入Base与EBA警示供应商集中度\n\n12月4日前后，金融科技的两条主线并行推进：一条是银行把稳定币和代币化存款做成可日常使用的支付工具，汇丰RedCoin在香港零售场景的用户已超过10万；另一条是基础设施层继续互联互通，Polygon把开放支付栈接入Coinbase的Base网络。与此同时，欧洲银行管理局发布2026年创新趋势报告，提醒银行在几乎全面采用AI的同时，正把关键能力集中到少数非欧盟供应商身上。\n\n## 主要新闻\n\n### 汇丰RedCoin：香港首个面向大众的银行发行稳定币\n\n南华早报12月4日报道，香港在经历近五年的公共讨论后，由金管局监管的零售稳定币终于落地。汇丰银行今年4月获得香港两张首批稳定币发行人牌照之一，10月23日通过PayMe推出香港首个面向大众零售的稳定币HSBC RedCoin。该代币与港元挂钩，可按一比一兑换，储备由现金和政府证券等高流动性资产支持。\n\n汇丰零售银行及财富管理消费银行产品主管Lawrence Li表示，RedCoin运行在汇丰银行生态内许可制、闭环的私有区块链上，依托HSBC香港手机银行和PayMe既有的身份验证、反洗钱和诈骗监控能力。目前它覆盖三类场景：通过PayMe进行P2P转账（例如分摊餐费）、P2M商户支付，以及在汇丰手机银行中购买代币化货币市场基金。上线10天内吸引5万用户，目前已超过10万，汇丰称这为其提供了“真实的学习基础，而不只是一个头条数字”。\n\n监管方面，香港在发放首批牌照前通过了《稳定币条例》，要求持牌发行人用“高质量且高流动性”的储备全额支持代币，并允许持有人按面值赎回，同时定期进行压力测试。文章也提醒，“稳定”并不等于无风险：储备不足或市场对发行人失去信心，仍可能破坏与挂钩资产的1:1关系。汇丰选择私有链而非公链，是在合规、可审计和现有银行流程之间做取舍。\n\n**Source:** [HSBC brings digital currency to the masses with Hong Kong’s first bank-issued stablecoin](https://www.scmp.com/postmag/native/topics/new-digital-currency/article/3376690/hsbc-brings-digital-currency-masses-hong-kongs-first-bank-issued-stablecoin)\n\n### Polygon把Open Money Stack扩展到Base\n\nBitcoin.com News 12月4日报道，Polygon Labs将其Open Money Stack支付平台扩展到Coinbase孵化的以太坊Layer 2网络Base，使银行、金融科技公司和在线市场可以通过一次集成，以稳定币或本地货币进行跨境支付。Base由此加入Polygon Chain、以太坊、Solana和Tron的支持网络。Polygon援引DefiLlama数据称，Base上承载着近50亿美元稳定币。\n\nOpen Money Stack在Base上提供法币入金和出金、数字钱包、跨链路由和结算等完整支付基础设施。Polygon Labs CEO Marc Boiron表示，全球商户和消费者已经在Base上持有美元，任何向他们跨境付款的企业都需要简单的方式触达这些资金；企业在现有集成上就能把付款发出去，而无需重建基础设施。文章举例说，一家在墨西哥运营的市场可以向美国卖家以USDC直接支付到其现有钱包，或把美元存入其银行账户，两类付款可以在同一批次中处理。\n\n与传统国际电汇需要数个工作日并产生中间行费用相比，基于Base的稳定币支付可以全天候结算。企业也可以只集成Polygon的某几项支付工具，而不必整体替换现有系统。这一扩张说明稳定币支付正从“发行”走向“分发与结算网络”，竞争焦点变成谁能用更少的集成覆盖更多钱包、链和本地法币通道。\n\n**Source:** [Polygon Expands Open Money Stack to Coinbase’s Base for Cross-Border Payments](https://news.bitcoin.com/crypto-news/polygon-open-money-stack-coinbase-base-cross-border-payments/)\n\n### EBA：99%欧盟银行使用AI，但供应商集中度与后量子准备不足\n\n欧洲银行管理局（EBA）12月3日发布《2026年创新趋势报告》。报告显示，AI已在欧盟/欧洲经济区银行业普及：99%的银行使用AI，比2023年上升26个百分点。AI广泛用于客户支持、聊天机器人和内部流程，并越来越多地用于网络安全，智能体AI也开始出现。但报告同时警告，银行对少数、且多为非欧盟的第三方供应商依赖加深，带来集中度和依赖风险。\n\n除AI外，报告指出代币化结算资产正在获得动力，包括代币化存款和电子货币代币（EMT），去中心化金融（DeFi）的参与度也在上升，包括加密资产借贷活动。报告还强调，银行需要现在就开始为向后量子密码学（PQC）迁移做准备，因为量子计算对现有公钥体系的潜在威胁具有“先收集、后解密”的长期风险。\n\n这份事实清单与汇丰、Polygon的新闻形成呼应：一方面，银行和支付机构正在把AI、代币化和稳定币纳入主流业务；另一方面，监管者更关心这些能力背后的供应商集中度、操作韧性和密码学迁移。对银行而言，创新速度不再是唯一指标，能否在少数云和AI供应商之间保持可替换性、能否证明代币化资产的储备与赎回安排，正成为董事会层面的问题。\n\n**Source:** [Nearly all EU banks use AI, tokenisation is gaining momentum and preparations for quantum-related security risks should begin now, the EBA Innovation Trends Factsheet shows](https://www.eba.europa.eu/publications-and-media/press-releases/nearly-all-eu-banks-use-ai-tokenisation-gaining-momentum-and-preparations-quantum-related-security)\n\n## 分析\n\n汇丰RedCoin代表的是“银行发行、闭环运行、嵌入既有App”的稳定币路线。它的优势很明显：储备由银行资产负债表和高流动性资产支持，身份验证、反洗钱和诈骗监控可以直接复用，用户不需要学习新的钱包或托管方式，监管也能在现有牌照框架内施加约束。对香港而言，这有助于把稳定币从加密交易工具引导到零售支付和代币化基金等受控场景。但闭环私有链也意味着互操作性有限：如果用户只能在汇丰生态内转账和消费，它的网络效应会受制于汇丰自身的商户和用户规模。下一步的关键是能否与其他银行、清算系统和公链建立合规的互联通道，而不是形成一个个孤立的“银行链”。\n\nPolygon接入Base则走的是相反方向：用开放、多链的支付基础设施把分散的流动性连接起来。Base上的稳定币存量和Coinbase的分发能力，使企业可以在不新建支付关系的情况下触达收款人；Polygon提供法币通道、钱包、跨链路由和结算，降低集成成本。这条路线的问题是合规碎片化：不同司法辖区对稳定币、跨境资本流动和制裁筛查的要求不同，企业不能因为“链上结算很快”就忽略本地牌照和旅行规则。真正的竞争将发生在“最后一公里”，即谁能提供可靠的本地银行通道、争议处理和可审计的合规记录，而不仅是更低的链上手续费。\n\nEBA的报告把前两条新闻放进了监管视角。银行几乎全面使用AI，但多数能力来自少数非欧盟供应商，这在云基础设施、模型服务和关键软件层面形成新的系统性风险。一旦某家供应商出现故障、价格调整或地缘政治限制，银行可能缺乏可快速切换的替代方案。代币化存款和稳定币的兴起，又会把储备管理、赎回能力和跨境结算风险叠加到同一套技术上。后量子迁移则是一个长周期工程，涉及密钥管理、硬件安全模块、证书体系和遗留系统，越晚启动，未来切换成本越高。\n\n把三条新闻放在一起看，金融科技的竞争正在从“谁先推出产品”转向“谁能在监管、储备、互操作和运营韧性上给出可验证的答案”。银行需要同时做三件事：设计可替换的供应商架构，明确代币化资产的储备与赎回治理，并把密码学迁移纳入多年预算。稳定币发行人和支付平台则要证明自己不仅能处理顺利路径，还能在网络故障、制裁筛查和流动性压力下保持可用。\n\n## 结论\n\n当天的金融科技新闻表明，稳定币和代币化正在进入银行主流业务，但决定成败的是治理与韧性，而不是发行速度。企业应重点评估发行主体、储备质量、闭环与互操作的取舍、供应商集中度以及后量子迁移计划，而不是只看用户数或链上交易量。\n"
+    },
+    {
+      "category": "politics",
+      "filename": "2026-12-05-politics-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "政策动态：欧盟重申云法案自主权、爱尔兰DPC收紧AI智能体数据训练与俄罗斯规范金融云外包",
+        "date": "2026-12-05",
+        "author": "云原生观察",
+        "source": "https://2eu.brussels/en/news/european-commission-says-cloud-legislation-is-for-the-eu-alone-to-decide-following-reports-of-us-diplomatic-pressure",
+        "categories": [
+          "politics"
+        ],
+        "tags": [
+          "cloud-sovereignty",
+          "ai-regulation",
+          "gdpr",
+          "financial-regulation",
+          "data-protection"
+        ]
+      },
+      "content": "\n# 政策动态：欧盟重申云法案自主权、爱尔兰DPC收紧AI智能体数据训练与俄罗斯规范金融云外包\n\n12月4日至5日的政策动态集中在“谁有权制定云与AI的规则”。欧盟委员会重申，云与AI立法只能由欧盟机构和共同立法者决定，回应外界关于美国外交施压的报道；爱尔兰数据保护委员会公布对AI智能体和模型训练的执法关切，称已获得科技公司不再用私人通信训练模型的承诺；俄罗斯联邦委员会则通过一项法律，为金融机构的IT外包和云服务设定安全与审计要求。\n\n## 主要新闻\n\n### 欧盟委员会：云立法由欧盟自己决定\n\n2eu.brussels 12月4日报道，欧盟委员会在每日新闻发布会上被问及美国对欧洲云规则的施压时表示，未来云服务和AI基础设施立法的内容，完全属于欧盟机构与共同立法者的职权范围。委员会发言人Thomas Regnier强调，委员会已提出立法提案，接下来必须由欧洲议会和欧盟理事会达成一致。委员会既未确认所提及外交文件的真实性，也未披露美方官员与欧盟机构会晤或交涉的具体细节。\n\n报道指出，美国的《CLOUD Act》与欧盟拟议的《云与AI发展法案》（CADA）是不同性质的法律工具。美国法律允许有关当局要求受其管辖的提供商交出数据，即使数据存储在美国境外；欧盟提案则旨在发展本土计算基础设施，降低使用云和AI服务带来的脆弱性。CADA按风险把公共部门云服务分为四个保障等级：从数据在欧盟境内处理存储，到提供商须证明不受第三国干预、由欧盟拥有和控制，并对软件供应链保持完全透明。\n\n欧盟机构间路线图把2027年第四季度列为通过该法规的目标时间，但这一时间表仍是指示性的。委员会12月3日的表态既没有改变期限，也没有宣布对美贸易措施，或确认就修改法案展开专门跨大西洋谈判。报道的潜台词是：欧盟希望在芯片等供应链议题上继续与美国合作，但在云主权和敏感政府数据的法律管辖权上保持明确边界。\n\n**Source:** [European Commission says cloud legislation is for the EU alone to decide following reports of US diplomatic pressure](https://2eu.brussels/en/news/european-commission-says-cloud-legislation-is-for-the-eu-alone-to-decide-following-reports-of-us-diplomatic-pressure)\n\n### 爱尔兰DPC：AI智能体不得用私人通信训练模型\n\n爱尔兰数据保护委员会（DPC）12月4日发布声明，称近几周已与多家以其为欧盟/欧洲经济区GDPR牵头监管机构的全球科技公司就AI智能体、其他个性化智能工具及相关模型训练进行接触，并向这些公司传达了一系列关键数据保护关切。DPC是多家美国大型科技公司在欧盟的主要隐私监管机构，其立场对整个欧盟市场具有示范效应。\n\n声明重点之一是私人通信。DPC指出，把AI智能体接入电子邮件和即时通信等私人通信服务，会让智能体以前所未有的规模接触个人最私密的数据；与授权智能体的用户通信的第三方，往往不知道智能体的存在，也不知道其个人数据可能被访问和处理。多家公司原本计划利用从私人消息服务中提取的数据训练AI模型，经过深入接触后，DPC已获得这些公司的明确承诺：不会再用私人通信进行AI训练。DPC强调，基于私人通信的模型训练是对用户和非用户私人空间的严重侵入，不符合GDPR，并将监督承诺落实，必要时采取进一步监管行动。\n\n声明还涉及特殊类别数据。DPC表示，把AI智能体接入可能产生健康等特殊类别数据的应用或服务，会给个人权利带来重大风险；特殊类别数据不得用于AI训练，除非完全符合GDPR。DPC已从多家公司获得不使用特殊类别数据训练模型的承诺，但相关接触仍在继续。声明提醒个人有权选择退出AI模型训练，并鼓励用户了解相关公司的政策和退出机制。\n\n**Source:** [DPC statement on AI agents, other personalised intelligence tools and AI model training](https://www.dataprotection.ie/en/dpc-statement-ai-agents-other-personalised-intelligence-tools-and-ai-model-training)\n\n### 俄罗斯通过法律：金融机构IT外包与云服务须满足安全与审计要求\n\nAK&M 12月5日报道，俄罗斯联邦委员会通过了对多项立法的修正案，规范金融机构的信息技术外包和云服务。该消息由俄罗斯央行网站发布。法律为参与外包的机构设定了信息安全要求，包括保护受限访问信息，并要求银行、保险公司及其他受央行监管的机构在计划引入外包公司时通知监管机构。\n\n法律还规定，IT和云服务提供商必须每年由持有联邦安全局（FSB）或联邦技术出口管制局（FSTEC）许可证的机构进行外部合规审计。外包公司与金融机构一样，对披露从对方获得的信息承担责任。此外，法律明确了金融机构与服务提供商之间合同必须满足的要求。该法律将在正式公布一年后生效。\n\n这项立法的背景是俄罗斯金融业在制裁和地缘政治压力下加速使用本地云和外包服务，同时监管机构希望把关键IT供应链纳入可审计的安全框架。对在俄罗斯运营的金融机构和云服务商而言，未来合同谈判需要提前纳入通知义务、审计权、信息保护和事件责任条款，而不是等到法律生效后再补。\n\n**Source:** [The Federation Council approved a law setting requirements for IT outsourcing providers for financial organizations](https://www.akm.ru/eng/news/the-federation-council-approved-a-law-setting-requirements-for-it-outsourcing-providers-for-financia/)\n\n## 分析\n\n欧盟委员会的表态，本质上是把云主权争议从“贸易摩擦”重新框定为“立法权限”问题。CADA的四级保障框架并不直接禁止非欧盟厂商，而是把数据位置、供应商控制权、软件供应链透明度和人员国籍等条件变成公共采购的门槛。这直接触及美国《CLOUD Act》的域外取证能力：只要云服务商受美国法律管辖，美国当局就可能要求其交出数据，哪怕数据存放在欧洲。欧盟的回应是，敏感政府数据的安全不能由第三国的法律程序决定。对美国而言，这是市场准入和监管域外效力问题；对欧盟而言，这是数字主权的底线。接下来值得关注的是欧洲议会与理事会的谈判、最终文本对第三国提供商的豁免范围，以及2027年第四季度目标能否守住。\n\n爱尔兰DPC的声明则把AI治理的焦点从“模型是否安全”推进到“训练数据从哪来”。智能体接入私人邮箱和即时通信后，不仅能读取用户数据，还会接触与用户通信的第三方数据，而这些人通常没有同意。DPC获得“不再用私人通信训练模型”的承诺，实际上是在没有新立法的情况下，用GDPR的合法性、公平性和数据最小化原则划定红线。这对其他市场的监管者有借鉴意义：不需要等待一部专门的AI法，也可以依据现有隐私法对模型训练施加限制。企业需要重新审查智能体的数据接入范围、第三方告知机制、特殊类别数据的处理路径，以及退出机制是否真正可用，而不是只在隐私政策里写一句“可能用于改进服务”。\n\n俄罗斯的立法展示了另一种治理逻辑：不是限制数据跨境，而是把金融IT供应链的安全责任写进合同和审计。要求外包商每年接受FSB或FSTEC许可机构的审计，并让金融机构与服务商共同承担信息披露责任，意味着云服务不再是单纯的技术采购，而是受监管的风险转移。这会提高合规成本，也可能促使金融机构优先选择有本地资质和审计能力的供应商。对跨国云厂商而言，俄罗斯市场将更难用全球统一模式运营；对本地供应商而言，这是一次以合规能力换取市场份额的机会。\n\n三条新闻的共同趋势是，云和AI的治理正在从原则声明进入具体的法律工具：欧盟用采购保障等级捍卫管辖权，爱尔兰用GDPR约束模型训练数据，俄罗斯用审计和合同要求管理金融外包。企业不能再用一套全球隐私政策应对所有市场，而需要把数据管辖、训练数据来源、供应商审计和合同责任做成可配置的合规模块。\n\n## 结论\n\n当天的政策动态表明，云与AI的规则竞争已经进入执行层面。企业应密切跟踪CADA的立法进程、欧盟数据保护机构对AI智能体的执法口径，以及俄罗斯等市场对金融云外包的审计要求，并提前评估数据驻留、训练数据合法性和供应商合规成本对业务的影响。\n"
+    },
+    {
+      "category": "military",
+      "filename": "2026-12-05-military-news.md",
+      "front_matter": {
+        "layout": "post",
+        "title": "军事应用：DIU与太空军启动Project Hydra、海军征集战术边缘编排软件与Leonardo验证无人机蜂群",
+        "date": "2026-12-05",
+        "author": "云原生观察",
+        "source": "https://defensescoop.com/2026/12/04/diu-space-force-tap-3-companies-tactical-c2-prototyping/",
+        "categories": [
+          "military"
+        ],
+        "tags": [
+          "edge-computing",
+          "defense-cloud",
+          "data-fabric",
+          "drone-swarm",
+          "command-control"
+        ]
+      },
+      "content": "\n# 军事应用：DIU与太空军启动Project Hydra、海军征集战术边缘编排软件与Leonardo验证无人机蜂群\n\n12月1日至4日的军事技术新闻指向同一目标：让数据在断连、降级和跨域环境中仍能流动，并让边缘节点具备自主决策能力。美国国防创新单元（DIU）与太空系统司令部启动Project Hydra，用商业软件把既有太空与地面系统连成一体；DIU同时为海军和联合部队征集战术边缘计算编排软件；英国Leonardo则完成新一轮无人机蜂群试验，验证多平台在最少人工干预下的协同与任务交接。\n\n## 主要新闻\n\n### Project Hydra：用商业数据底座连接太空军既有系统\n\nDefenseScoop 12月4日报道，DIU与太空系统司令部（SSC）选定Anduril、DRS Raft和Snowflake三家公司，为太空军战术指挥控制能力开展原型开发。项目名为Project Hydra，隶属战斗管理、指挥、控制、通信与太空情报组合，目标是在不进行“昂贵的大规模硬件替换”的前提下，把现有地面系统连接起来，让战术数据快速可用。\n\n三家公司分别提供不同的数据层能力。Anduril将提供其Lattice软件层，把分散的遗留系统数据汇入统一层；Lattice的“边缘数据网格”能力可以把不同节点接入网络，并在某个节点故障时维持任务运行。DRS Raft提供Raft数据平台和Raft AI任务系统，面向“跨云、边缘和断连环境”的数据联邦。Snowflake则将交付一个联邦数据fabric，把太空军现有数据源“留在原处”进行连接，并用AI分析形成跨任务的“共同战术图景”。\n\n报道指出，DIU未披露合同类型、金额或期限。Snowflake发言人表示，公司于9月获得DIU的其他交易协议（OTA）；Anduril和DRS Raft则拒绝讨论合同细节。Anduril和Raft此前已参与美国陆军的Next Generation Command and Control（NGC2）项目：Anduril用Lattice构建NGC2公共数据层基线，Raft提供数据平台。Raft近期被Leonardo DRS收购。DRS Raft首席技术官Bhaarat Sharma称，决策优势越来越取决于可信数据能在系统、操作员和自主能力之间多快流动。这表明军方希望复用商业数据fabric和边缘网格，而不是为每个军种另建一套孤岛。\n\n**Source:** [DIU, Space Force tap 3 companies for tactical C2 prototyping effort](https://defensescoop.com/2026/12/04/diu-space-force-tap-3-companies-tactical-c2-prototyping/)\n\n### DIU为海军与联合部队征集战术边缘计算编排软件\n\nExecutiveGov 12月3日报道，DIU正在为国防部（报道称Department of War）寻求商业软件，用于在资源受限的战术环境中协调计算资源、机器学习模型和数据操作。该软件层需要让任务应用独立于底层硬件运行，同时在分布式环境中保持低延迟的数据交换与计算。提案截止日期为12月15日。\n\nDIU要求的控制循环覆盖发现、决策、部署、执行、观察和适应六个阶段。软件要判断计算任务应在边缘节点还是云资源上运行，权衡任务优先级、延迟、数据位置、安全策略和资源约束；还要把全动态视频、声学、声呐、射频/同相正交（RF/IQ）信号以及新旧传感器平台的遥测等原始数据流，转换为可供AI模型使用的格式。方案必须与厂商和框架无关，能接入现有MLOps工具和国防部、海军已部署到战术边缘的GPU硬件。\n\nDIU把工作分为两条线。海军线针对“数据被困在舰上”的问题：让舰载声学、声呐、工程维护、光电/红外、电子战、战斗系统状态和战术报文等数据可在本地处理，并与舰载战斗系统和海上计算网络对接。联合线则面向空中、水面、地面和太空来源的数据整合，要求跨安全飞地交换数据。在断连、拒止、间歇和受限（DDIL）条件下，软件需本地保留并排队数据、优先同步关键更新、在通信恢复后自动对账，并支持压缩、增量同步、优先级队列、数据包分片和重组，以及在企业基础设施不可用时通过点对点连接和网状网络交换关键更新。\n\n安全与治理要求包括零信任存储、令牌化访问、端到端加密传输、认证访问、数据完整性控制、审计日志和同步状态监控；数据在摄取点就要带有标准元数据、位置与时间索引和血缘信息，访问控制同时基于角色和属性，以支持跨联盟和跨机构共享。DIU还要求具备气隙环境下的数据管道管理、路由策略和遥测能力，支持独立运行、本地审计和长时间断连时的故障切换。\n\n**Source:** [Navy, Joint Edge Compute Software Sought in DIU Request](https://www.executivegov.com/articles/diu-compute-orchestration-data-integration-software-tactical-edge)\n\n### Leonardo完成Sovereign Hunter无人机蜂群试验\n\nLeonardo UK 12月1日宣布，其Sovereign Hunter项目完成最新阶段试验，联合英国多家中小企业，在接近真实作战条件下演示自主无人机蜂群执行军事任务的能力。项目由Leonardo牵头，合作伙伴包括Volander、Faculty AI、Applied AGI和Uplift 360，目标是发展英国自主的无人系统能力，把国防系统集成经验与英国初创企业的自主技术结合。\n\n试验于今年夏天在康沃尔郡Predannack机场的国家无人机中心进行，重点是“边缘智能”：让多个自主平台执行高层指令，彼此协作和交接任务，并在没有持续人工控制的情况下适应变化的作战需求。团队开发的系统能够探测和识别目标、做出自主决策，并把多个平台协调为互联蜂群。\n\nSovereign Hunter的意义在于把蜂群能力从“单机自主”推进到“多平台协同”。在真实战场上，操作员数量、通信带宽和卫星导航都可能受限，蜂群需要在本地完成目标识别、任务分配和再规划。Leonardo强调该项目支持英国主权能力建设，这与欧洲多国近期推动的“本地研发、本地控制”的防务技术路线一致。下一步的考验是：这些在试验场验证的能力能否通过安全认证、与现有指挥控制系统集成，并在电子战和导航受干扰的条件下保持可靠。\n\n**Source:** [Leonardo advances sovereign drone swarming capability through Sovereign Hunter trials](https://uk.leonardo.com/en/news-and-stories-detail/-/detail/leonardo-advances-sovereign-drone-swarming-capability-through-sovereign-hunter-trials)\n\n## 分析\n\nProject Hydra的核心不是某一家的软件，而是“数据留在原处、计算靠近使用者”的架构选择。太空军的传感器、地面站和任务系统由不同厂商、在不同年代建成，数据格式、安全等级和更新节奏都不一致。传统做法是建设一个中央数据仓库，把数据抽取、转换后集中管理，但这会带来迁移成本、延迟和单点故障。Hydra选择联邦数据fabric和边缘数据网格，让数据在源头被连接和查询，任务节点在断连时仍能独立运行，恢复后再同步。Anduril、DRS Raft和Snowflake同时入选，说明军方有意避免单一供应商锁定，并用竞争来验证不同技术路线。真正的难点在治理：跨密级数据如何共享，谁有权定义“共同战术图景”，以及当多个fabric并存时如何避免形成新的数据孤岛。\n\nDIU为海军和联合部队征集的编排软件，则把云原生的调度理念带到了战术边缘。发现、决策、部署、执行、观察、适应的循环，本质上是一个面向任务的计算编排器：它要知道哪些模型和容器部署在哪些节点，哪些数据可以在本地处理，哪些必须回传，出现故障时是重启、迁移、复制还是降级运行。把“数据被困在舰上”作为海军线的切入点非常务实，因为舰载传感器产生的数据量远大于可用卫星带宽，全部回传既不现实也不安全。要求支持DDIL、网状网络、零信任和属性访问控制，意味着这套软件必须按“disconnected first”设计，而不是把云平台的控制器简单裁剪后搬到船上。对企业而言，这与边缘Kubernetes、数据fabric和策略即代码的技术栈高度重叠，但军用环境对认证、供应链和断连运行的要求更严。\n\nLeonardo的蜂群试验代表了边缘智能的另一个方向：把自主性下沉到单个平台和平台之间。蜂群的价值不只是数量，而是能在通信受限时重新分配任务、互相接替和协同探测。但蜂群也带来新的指挥控制问题：人类操作员如何保持有意义的监督，如何在目标识别不确定时介入，如何防止误伤和升级。Leonardo强调“高层指令”和“任务交接”，说明其设计试图在自主性与人类控制之间保持平衡。真正列装前，还需要解决频谱管理、导航拒止下的定位、平台间的互操作标准，以及大规模蜂群的后勤与维护。\n\n把三条新闻连起来看，军事云架构正在形成“核心云—战区雾节点—战术边缘—单平台”的多层结构。云原生技术在其中承担统一调度、策略分发、可观测性和供应链安全的角色，但必须适应断连、低带宽和强对抗。接下来值得观察：Hydra的原型能否在不同密级和联盟伙伴之间扩展，DIU的编排软件能否形成可复用的政府参考架构，以及欧洲的蜂群项目能否建立跨厂商的互操作标准。\n\n## 结论\n\n当天的军事技术新闻表明，决策优势越来越取决于数据能否在正确的时间到达正确的节点，以及边缘系统能否在断连条件下自主运行。参与国防项目的企业应重点证明跨域数据联邦、DDIL运行、零信任安全和多平台协同能力，而不是只展示单点AI性能或硬件参数。\n"
+    }
+  ],
+  "summary": "Generated five Jekyll posts for 2026-12-05 covering cloud-native (CRI-O container-level restore removal, GKE 5,000-node self-service scaling, Kubeflow CNCF graduation), tech (AWS Greenlight agent guardrails, AWS AI-era networking/RNG, Snowflake-Azure expansion), fintech (HSBC RedCoin retail stablecoin, Polygon Open Money Stack on Base, EBA innovation trends), politics (EU cloud legislation autonomy, Irish DPC AI agent/model-training concerns, Russian financial cloud outsourcing law), and military (DIU/Space Force Project Hydra, DIU tactical-edge compute orchestration solicitation, Leonardo Sovereign Hunter drone-swarm trials).",
+  "stats": {
+    "total_posts": 5,
+    "posts_by_category": {
+      "cloud-native": 1,
+      "tech": 1,
+      "fintech": 1,
+      "politics": 1,
+      "military": 1
+    }
+  }
+}
